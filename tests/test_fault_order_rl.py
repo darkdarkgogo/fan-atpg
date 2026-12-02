@@ -503,7 +503,10 @@ def test_best_key_is_coverage_first():
     assert evaluation_key(second) < evaluation_key(first)
 
 
-def test_policy_rollout_uses_one_forward_per_primary(tmp_path):
+@pytest.mark.parametrize("reward_mode", ("r1", "r2"))
+@pytest.mark.parametrize("coverage_shortfall", (0, 1))
+def test_policy_rollout_uses_one_forward_per_primary(
+        tmp_path, reward_mode, coverage_shortfall):
     circuit = _circuit(tmp_path, "counted", "counted-digest", count=3)
     environment = _FakeEnvironment([circuit])
 
@@ -518,14 +521,22 @@ def test_policy_rollout_uses_one_forward_per_primary(tmp_path):
 
     model = CountingModel()
     trainer = Trainer.__new__(Trainer)
-    trainer.config = TrainConfig()
+    trainer.config = TrainConfig(reward_mode=reward_mode)
     trainer.environment = environment
     trainer._check_result = lambda actual_circuit, result: None
-    _, _, decisions, _ = trainer._run_policy(
+    metrics, _, decisions, _ = trainer._run_policy(
         circuit, model, 1.0, False, environment)
     assert model.calls == len(decisions) == 3
     assert all("primary_row" in decision and "dtc_batches" in decision
                for decision in decisions)
+    baseline = {"native_covered_equivalent_faults": metrics["covered_equivalent_faults"]}
+    metrics["covered_equivalent_faults"] -= coverage_shortfall
+    target = (1 - 1 / 3) if coverage_shortfall == 0 else -10 / 3
+    summary = trainer._finish_trajectory(circuit, metrics, decisions, baseline)
+    expected_step_reward = 0.0 if reward_mode == "r1" else (-1 + 0.1) / 3
+    assert [decision["reward"] for decision in decisions] == pytest.approx([
+        expected_step_reward, expected_step_reward, target - 2 * expected_step_reward])
+    assert summary["reward_sum"] == pytest.approx(target)
 
 
 def test_rollout_batch_ppo_uses_transition_minibatches_and_circuit_data(

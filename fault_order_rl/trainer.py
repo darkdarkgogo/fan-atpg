@@ -61,8 +61,11 @@ class TrainConfig:
     threads: int = field(default_factory=default_threads)
     device: str = "auto"
     inference_chunk_size: int = 16384
+    reward_mode: str = "r2"
 
     def validate(self):
+        if self.reward_mode not in ("r1", "r2"):
+            raise ValueError("reward_mode must be r1 or r2")
         for key in (
                 "rounds", "circuit_batch_size", "ppo_minibatch_size",
                 "ppo_epochs", "backtrack_limit", "threads", "inference_chunk_size"):
@@ -475,9 +478,11 @@ class Trainer:
             newly_detected_eqv = sum(
                 eqv_by_id[identifier]
                 for identifier in step["newly_detected_fault_ids"])
-            reward = step_reward(
-                pattern_increment, newly_detected_eqv, initial_eqv,
-                self.config.alpha)
+            reward = 0.0
+            if self.config.reward_mode == "r2":
+                reward = step_reward(
+                    pattern_increment, newly_detected_eqv, initial_eqv,
+                    self.config.alpha)
             selected_local = rows.index(primary_row)
             decisions.append({
                 "remaining_rows": rows,
@@ -719,6 +724,7 @@ class Trainer:
             "initial_equivalent_faults": int(circuit.eqv_fault_nums.sum()),
             "seed": 14,
             "training_seed": self.config.seed,
+            "reward_mode": self.config.reward_mode,
             "checkpoint_identity": self.run_id + ":" + str(round_number),
             "seconds": elapsed,
             "trajectory": trajectory,
@@ -1036,6 +1042,10 @@ def _add_native_comparison(report, native_metrics, states, checkpoint_kind):
             "coverage_eligible": (
                 metrics["covered_equivalent_faults"]
                 >= native["covered_equivalent_faults"]),
+            "native_patterns_before_stc": native["patterns_before_stc"],
+            "model_patterns_before_stc": metrics["patterns_before_stc"],
+            "native_stc_removed_patterns": native["stc_removed_patterns"],
+            "model_stc_removed_patterns": metrics["stc_removed_patterns"],
         }
     report["comparison_by_circuit"] = comparisons
     _coverage_summary(report, states)
@@ -1110,8 +1120,9 @@ def _standalone_evaluator(saved, output, manifest, environment, *, device="auto"
 
 
 def evaluate_checkpoint(checkpoint, output, environment=None, manifest=None, *,
-                        device="auto", threads=None, inference_chunk_size=16384):
-    """Independent testing, with no saved test identity or model selection."""
+                        device="auto", threads=None, inference_chunk_size=16384,
+                        native_cache=None):
+    """Run independent testing, optionally sharing Native FAN results in memory."""
     checkpoint = Path(checkpoint).resolve()
     saved = load_checkpoint(checkpoint)
     checkpoint_kind = saved.get("kind")
@@ -1131,7 +1142,14 @@ def evaluate_checkpoint(checkpoint, output, environment=None, manifest=None, *,
         native_metrics = {}
         states = {}
         for circuit in trainer.circuits:
-            metrics, _ = trainer._run_native(circuit, trainer.environment)
+            key = (trainer.solver_digest or id(trainer.environment),
+                   circuit.name, circuit.artifact_digest)
+            if native_cache is not None and key in native_cache:
+                metrics = native_cache[key]
+            else:
+                metrics, _ = trainer._run_native(circuit, trainer.environment)
+                if native_cache is not None:
+                    native_cache[key] = metrics
             native_metrics[circuit.name] = metrics
             states[circuit.name] = {
                 "native_covered_equivalent_faults": metrics[

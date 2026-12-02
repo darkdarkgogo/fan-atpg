@@ -61,6 +61,12 @@ def main(argv=None):
     source.add_argument("--resume", type=Path)
     train.add_argument("--output", type=Path)
     train.add_argument("--rounds", type=int, default=None, help="Positive training rounds (default: 1)")
+    train.add_argument("--reward-mode", choices=("r1", "r2"),
+                       help="R1 terminal-only or R2 step rewards with terminal correction (default: r2)")
+    train.add_argument("--alpha", type=float,
+                       help="New-fault detection reward weight for a new run (default: 0.1)")
+    train.add_argument("--seed", type=int,
+                       help="PPO training seed for a new run (default: 14)")
     evaluate = commands.add_parser(
         "test", aliases=["evaluate"], help="Independent testing of final/latest on arbitrary netlists")
     evaluate.add_argument("--checkpoint", type=Path, required=True)
@@ -86,8 +92,9 @@ def main(argv=None):
             print(json.dumps({"validated": len(circuits), "faults": {c.name: c.fault_count for c in circuits}}, indent=2))
         elif args.command == "train":
             if args.resume:
-                if args.output is not None:
-                    raise ValueError("resume preserves the saved output and fixed configuration")
+                if any(value is not None for value in (
+                        args.output, args.reward_mode, args.alpha, args.seed)):
+                    raise ValueError("resume preserves the saved output, reward mode, alpha and training seed")
                 trainer = Trainer.resume(args.resume, rounds=args.rounds,
                                          device=args.device, threads=args.threads,
                                          inference_chunk_size=args.inference_chunk_size)
@@ -97,6 +104,9 @@ def main(argv=None):
                 trainer = Trainer.create(
                     args.manifest, TrainConfig(
                         rounds=1 if args.rounds is None else args.rounds,
+                        reward_mode=TrainConfig.reward_mode if args.reward_mode is None else args.reward_mode,
+                        alpha=TrainConfig.alpha if args.alpha is None else args.alpha,
+                        seed=TrainConfig.seed if args.seed is None else args.seed,
                         device=args.device, threads=default_threads() if args.threads is None else args.threads,
                         inference_chunk_size=args.inference_chunk_size), args.output)
             report = trainer.train()

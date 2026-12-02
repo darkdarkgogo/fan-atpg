@@ -33,6 +33,38 @@ python -m fault_order_rl train --resume runs/fan_train_once/latest.pt
 
 PowerShell 的 `run_fan_workflow.ps1` 默认也只执行1024张训练集的一轮训练。
 
+### R1 与 R2 奖励对照
+
+`--reward-mode r1` 只在 STC 完成后给终局奖励。默认的 `--reward-mode r2` 在中间步使用 `(-新增向量数 + alpha × 新检出等价故障数) / 初始等价故障数`，并在最后一步扣除已发放的中间奖励。两组在 `gamma=1` 时对同一轨迹的累计回报相同，Coverage 门槛均为 Native FAN 的已覆盖等价故障数。
+
+Linux 上用同一份全量训练清单成对运行两组，并独立评估默认的 16 张测试电路：
+
+```bash
+PYTHON=python bash scripts/setup_fan_linux.sh
+python -m scripts.compare_rewards_linux --rounds 3 --output runs/reward_ablation_full
+```
+
+重复同一条命令可以继续实验。查看 `summary.json`、`paired_by_seed.csv`、`paired_by_circuit.csv` 和 `training_curves.csv`，参数及结果口径见 [Linux 全量奖励对照](LINUX.md#全量-r1r2-奖励对照)。
+
+### 检测奖励权重消融
+
+用相同的种子和轮数分别训练 `alpha=0.1` 和 `alpha=0`。将 `validation_manifest` 指向独立评估集的 manifest。
+
+```bash
+validation_manifest=/path/to/validation.json
+for seed in 14 15 16; do
+  for alpha in 0.1 0; do
+    run="runs/alpha-$alpha-seed-$seed"
+    python -m fault_order_rl train --manifest configs/fan_train_full.json \
+      --output "$run" --rounds 1 --seed "$seed" --alpha "$alpha" || exit 1
+    python -m fault_order_rl test --checkpoint "$run/final.pt" \
+      --manifest "$validation_manifest" --output "$run/test" || exit 1
+  done
+done
+```
+
+每个 `comparison_by_circuit.csv` 包含覆盖率是否达标、STC 前后向量数及 STC 删除数。对照两个模型的 Pattern 数时，按种子比较两组都满足 Native 覆盖率的电路。
+
 ## 独立测试
 
 ```bash

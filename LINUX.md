@@ -82,6 +82,25 @@ PYTHON=python bash scripts/prepare_fan_linux.sh configs/fan_train.json
 PYTHON=python bash scripts/train_fan_linux.sh runs/fan_smoke 1 configs/fan_train.json
 ```
 
+## 全量 R1/R2 奖励对照
+
+在项目根目录执行：
+
+```bash
+PYTHON=python bash scripts/setup_fan_linux.sh
+python -m scripts.compare_rewards_linux \
+  --output runs/reward_ablation_full --rounds 3 --seeds 14 15 16 \
+  --device auto --threads 8
+```
+
+脚本准备全量训练特征，对每个种子分别从头训练 R1 和 R2。每轮遍历 `configs/fan_train_full.json` 的 1,024 张训练子电路。上面的设置一共训练六个模型，每个模型三轮。训练完成后，在默认的 16 张独立测试电路上评估六个 `final.pt`。R1 只给终局奖励，R2 使用 `alpha=0.1` 的中间奖励和终点校正，两个版本均用 `gamma=1`。
+
+同一次实验中断后，重新执行原命令。训练从各自的 `latest.pt` 恢复，已完成的训练和测试可直接复用。首次测试会准备或复用 DeepGate2 特征，并在当前执行中共享 Native FAN 测试基线。更改轮数、种子、训练清单或测试网表时，请使用新的输出目录。可用 `--device cuda` 指定 GPU，用 `--feature-device cpu` 单独指定特征提取设备。其他参数见 `python -m scripts.compare_rewards_linux --help`。
+
+- `summary.json` 汇总两组的 Coverage 达标率和 STC 后 Pattern Reduction。Pattern Reduction 相对 Native FAN 计算，只取两组都达到 Coverage 门槛的同一种子、同一电路配对。
+- `paired_by_seed.csv` 和 `paired_by_circuit.csv` 给出每个种子及每张电路的结果。
+- `training_curves.csv` 按轮记录累计训练决策步数、STC 后向量数和 Coverage 达标数。独立测试在训练结束后执行，曲线反映训练电路上的表现。
+
 ## 训练后手动测试
 
 ```bash
