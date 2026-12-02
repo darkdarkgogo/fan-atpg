@@ -40,8 +40,8 @@ PowerShell 的 `run_fan_workflow.ps1` 默认也只执行1024张训练集的一�
 Linux 上用同一份全量训练清单成对运行两组，并独立评估默认的 16 张测试电路：
 
 ```bash
-PYTHON=python bash scripts/setup_fan_linux.sh
-python -m scripts.compare_rewards_linux --rounds 3 --output runs/reward_ablation_full
+PYTHON=python3 bash scripts/setup_fan_linux.sh
+python3 scripts/compare_rewards_linux.py --rounds 3 --output runs/reward_ablation_full
 ```
 
 重复同一条命令可以继续实验。查看 `summary.json`、`paired_by_seed.csv`、`paired_by_circuit.csv` 和 `training_curves.csv`，参数及结果口径见 [Linux 全量奖励对照](LINUX.md#全量-r1r2-奖励对照)。

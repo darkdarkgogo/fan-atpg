@@ -11,6 +11,10 @@ import subprocess
 import sys
 from tempfile import mkstemp
 
+ROOT = Path(__file__).resolve().parents[1]
+if not __package__:
+    sys.path.insert(0, str(ROOT))
+
 from fault_order_rl.checkpoint import atomic_write, load_checkpoint, write_json
 from fault_order_rl.data import _sha256, load_manifest
 from fault_order_rl.testing import (DEFAULT_LIBRARY, DEFAULT_TEST_DIR,
@@ -18,7 +22,6 @@ from fault_order_rl.testing import (DEFAULT_LIBRARY, DEFAULT_TEST_DIR,
 from fault_order_rl.trainer import TrainConfig, evaluate_checkpoint
 
 
-ROOT = Path(__file__).resolve().parents[1]
 MODES = ("r1", "r2")
 
 

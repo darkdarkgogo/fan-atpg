@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 
 import pytest
 
@@ -49,3 +50,13 @@ def test_linux_scripts_forward_compute_controls(tmp_path, mode):
         assert value("--test-dir") == "input_v"
     if mode == "resume":
         assert value("--resume").replace("\\", "/").endswith("/run/latest.pt")
+
+
+def test_compare_rewards_runs_from_a_script_path(tmp_path):
+    script = Path(__file__).resolve().parents[1] / "scripts/compare_rewards_linux.py"
+    env = dict(os.environ)
+    env.pop("PYTHONPATH", None)
+    completed = subprocess.run([sys.executable, str(script), "--help"], cwd=tmp_path, env=env,
+                               capture_output=True, text=True, timeout=30)
+    assert completed.returncode == 0, completed.stderr
+    assert "--rounds" in completed.stdout
